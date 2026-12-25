@@ -193,10 +193,8 @@ extension SetupModel {
             let out = likesDir.appendingPathComponent((name.isEmpty ? "picture" : name) + "-\(abs(u.path.hashValue) % 10000).jpg")
             guard !likes.contains(out) else { continue }
             let src = Shell.quote(u.path), dst = Shell.quote(out.path)
-            let ff = "FF=/opt/homebrew/opt/ffmpeg-full/bin; [ -x $FF/ffmpeg ] || FF=/usr/local/opt/ffmpeg-full/bin; "
             let cmd = ImportModel.isVideo(u)
-                ? ff + "d=$($FF/ffprobe -v error -show_entries format=duration -of csv=p=0 \(src)) && "
-                    + "$FF/ffmpeg -v error -y -i \(src) -vf \"fps=6/$d,scale=360:-2,tile=6x1\" -frames:v 1 \(dst)"
+                ? "bash 07_scripts/setup.sh sheet \(src) \(dst)"
                 : "sips -s format jpeg -Z 1400 \(src) --out \(dst) >/dev/null"
             Shell.run(cmd, cwd: ws.root, completion: { [weak self] code in
                 guard let self else { return }

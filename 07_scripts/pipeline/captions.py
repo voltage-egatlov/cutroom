@@ -212,7 +212,7 @@ def _group(edl, pieces, clips, srcdir, g, stem):
     run([FF, "-v", "error", "-y", "-i", stem + "_48k.wav", "-ac", "1", "-ar", "16000", wav])
     total = t
     # word-level timing straight from whisper (-ml 1 -sow = one segment per word)
-    run(["whisper-cli", "-m", MODEL, "-f", wav, "-oj", "-of", stem, "-np", "-ml", "1", "-sow"],
+    run([WHISPER, "-m", MODEL, "-f", wav, "-oj", "-of", stem, "-np", "-ml", "1", "-sow"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     segs = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, x["text"].strip())
             for x in json.load(open(stem + ".json"))["transcription"]]
@@ -221,7 +221,7 @@ def _group(edl, pieces, clips, srcdir, g, stem):
     # whisper's word-level mode drops capitals and sometimes words: take the words from a normal pass
     # and give each the time of its match in the word-level pass (unmatched words are spaced between)
     # (plain text output: the JSON output of this pass comes back all lowercase)
-    full = subprocess.run(["whisper-cli", "-m", MODEL, "-f", wav, "-np", "-nt"], capture_output=True, text=True).stdout
+    full = subprocess.run([WHISPER, "-m", MODEL, "-f", wav, "-np", "-nt"], capture_output=True, text=True).stdout
     full = re.sub(r"\[[^\]]*\]|\([^)]*\)", "", " ".join(full.split())).split()
     if not full:  # only "[Music]" and the like: nobody speaks here
         segs = []

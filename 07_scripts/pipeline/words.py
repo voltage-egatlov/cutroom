@@ -13,7 +13,7 @@ src = os.path.join(ROOT, A["src_dir"], A["clips"][clip]["file"])
 with tempfile.TemporaryDirectory() as td:
     wav = os.path.join(td, "w.wav")
     run([FF, "-v", "error", "-y", "-ss", f"{a}", "-t", f"{b - a}", "-i", src, "-ac", "1", "-ar", "16000", wav])
-    run(["whisper-cli", "-m", MODEL, "-f", wav, "-ml", "1", "-sow", "-oj", "-of", os.path.join(td, "w"), "-np",
+    run([WHISPER, "-m", MODEL, "-f", wav, "-ml", "1", "-sow", "-oj", "-of", os.path.join(td, "w"), "-np",
          "-dtw", "small.en"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     words = [(s["offsets"]["from"] / 1000 + a, s["offsets"]["to"] / 1000 + a, s["text"].strip())
              for s in json.load(open(os.path.join(td, "w.json")))["transcription"] if re.search(r"\w", s["text"])]

@@ -6,11 +6,15 @@
 #   setup.sh music          a few free tracks (CC0) into 06_assets/music
 #   setup.sh claude         installs Claude Code
 #   setup.sh sample <clip>  a copy of the clip's first minute for the wizard's test cut
+#   setup.sh sheet <video> <jpg>  six frames of a video side by side
 #   setup.sh storage-check  "ready", or what's missing: cli, login, store
 #   setup.sh storage        upload space for posting: the user's own Vercel Blob store
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH="$HOME/.local/bin:$PATH:/opt/homebrew/bin:/usr/local/bin"
+OWN="$HOME/Library/Application Support/Cutroom/bin"      # tools the setup downloads itself
+export PATH="$HOME/.local/bin:$PATH:$OWN:/opt/homebrew/bin:/usr/local/bin"
+# A downloaded Cutroom.app brings its own video and speech tools (see _kit in common.py)
+KIT="${CUTROOM_TOOLS:-$(cat 07_scripts/.tools 2>/dev/null || true)}"; [ -x "$KIT/ffmpeg" ] || KIT=""
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1
 
 MODEL=06_assets/models/ggml-small.en.bin
@@ -20,8 +24,18 @@ MODEL_SIZE=487614201
 MUSIC_URL=https://opengameart.org/sites/default/files/chill_beats.zip
 PIPE=07_scripts/pipeline
 TOOLS="brew video speech model eyes"
+VERCEL_URL=https://registry.npmjs.org/@vercel/vc-native-darwin-arm64/-/vc-native-darwin-arm64-69.10.0.tgz
+VERCEL_SHA=cedbc2b8a3fb591546be5e4a7ea42f5518620245afdb6dc95c8be6822393d5e1
+
+ff() {  # ffmpeg or ffprobe
+  local d; for d in "$KIT" /opt/homebrew/opt/ffmpeg-full/bin /usr/local/opt/ffmpeg-full/bin; do
+    [ -x "$d/$1" ] && { echo "$d/$1"; return; }
+  done
+  echo "The video tools aren't installed." >&2; return 1
+}
 
 has() {
+  case "$1$KIT" in brew?*|video?*|speech?*) return 0 ;; esac
   case $1 in
     brew)   command -v brew >/dev/null ;;
     video)  [ -x /opt/homebrew/opt/ffmpeg-full/bin/ffmpeg ] || [ -x /usr/local/opt/ffmpeg-full/bin/ffmpeg ] ;;
@@ -68,6 +82,15 @@ label() {
   esac
 }
 
+get_vercel() {
+  if [ "$(uname -m)" != arm64 ]; then brew install --cask vercel; return; fi
+  local tmp; tmp=$(mktemp -d)
+  curl -fL --retry 3 -sS -o "$tmp/v.tgz" $VERCEL_URL
+  [ "$(shasum -a 256 "$tmp/v.tgz" | cut -d' ' -f1)" = $VERCEL_SHA ] || { echo "Vercel's tool didn't download correctly. Try again." >&2; return 1; }
+  tar -xzf "$tmp/v.tgz" -C "$tmp" package/bin/vercel
+  mkdir -p "$OWN"; mv "$tmp/package/bin/vercel" "$OWN/vercel"
+}
+
 storage_state() {
   if ! command -v vercel >/dev/null; then echo cli
   elif [ -f .vercel/project.json ] && grep -qs '^BLOB_' .env.local; then echo ready
@@ -101,13 +124,16 @@ case "${1:-}" in
     command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash ;;
   sample)
     [ -f "${2:-}" ] || { echo "No such clip: ${2:-}" >&2; exit 1; }
-    FF=/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg; [ -x $FF ] || FF=/usr/local/opt/ffmpeg-full/bin/ffmpeg
+    FF=$(ff ffmpeg)
     # its own folders, so the test never mixes with real videos
     rm -rf style/sample/_sample 02_work/_sample; mkdir -p style/sample/_sample
-    $FF -v error -y -i "$2" -t 60 -map 0:v:0 -map '0:a:0?' -c copy style/sample/_sample/clip.mov </dev/null ;;
+    "$FF" -v error -y -i "$2" -t 60 -map 0:v:0 -map '0:a:0?' -c copy style/sample/_sample/clip.mov </dev/null ;;
+  sheet)
+    FF=$(ff ffmpeg); d=$("$(ff ffprobe)" -v error -show_entries format=duration -of csv=p=0 "$2" </dev/null)
+    "$FF" -v error -y -i "$2" -vf "fps=6/$d,scale=360:-2,tile=6x1" -frames:v 1 "$3" </dev/null ;;
   storage-check) storage_state ;;
   storage)
-    if [ "$(storage_state)" = cli ]; then echo "PROGRESS 0/4 Installing Vercel's tool"; brew install --cask vercel; fi
+    if [ "$(storage_state)" = cli ]; then echo "PROGRESS 0/4 Installing Vercel's tool"; get_vercel; fi
     if [ "$(storage_state)" = login ]; then echo "PROGRESS 1/4 Sign in to Vercel in your browser"; vercel login </dev/null; fi
     if [ "$(storage_state)" = store ]; then
       if [ ! -f .vercel/project.json ]; then
@@ -124,5 +150,5 @@ case "${1:-}" in
     fi
     s=$(storage_state); [ "$s" = ready ] || { echo "The upload space isn't ready yet ($s)." >&2; exit 1; }
     echo "PROGRESS 4/4 done" ;;
-  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,13p' "$0" >&2; exit 2 ;;
 esac

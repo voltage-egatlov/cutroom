@@ -23,11 +23,11 @@ struct CutroomApp: App {
         }
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Import Clips…") { app.showImport = true }.keyboardShortcut("i")
-                Button("Choose Project Folder…") { app.chooseRoot() }
-                Button("Set Up Cutroom…") { app.startSetup() }.disabled(app.setup != nil || app.job?.running == true)
-                Button("Refresh") { app.refreshAll() }.keyboardShortcut("r")
-                Button("Log In to Claude…") { app.logIn() }.disabled(app.connections.loggingIn)
+                Button("Import Clips…") { app.showImport = true }.keyboardShortcut("i").disabled(app.needsFolder || app.setup != nil)
+                Button("Choose Project Folder…") { app.chooseRoot() }.disabled(app.job?.running == true)
+                Button("Set Up Cutroom…") { app.startSetup() }.disabled(app.needsFolder || app.setup != nil || app.job?.running == true)
+                Button("Refresh") { app.refreshAll() }.keyboardShortcut("r").disabled(app.needsFolder)
+                Button("Log In to Claude…") { app.logIn() }.disabled(app.needsFolder || app.connections.loggingIn)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") { app.session?.undo() }

@@ -101,7 +101,7 @@ for ci, f in enumerate(clips, 1):
         wav = os.path.join(work, "audio", name + ".wav")
         extract_wav(path, wav)
         base = os.path.join(work, "audio", name)
-        run(["whisper-cli", "-m", MODEL, "-f", wav, "-ml", "1", "-sow", "-oj", "-of", base, "-np",
+        run([WHISPER, "-m", MODEL, "-f", wav, "-ml", "1", "-sow", "-oj", "-of", base, "-np",
              "-dtw", "small.en"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for s in json.load(open(base + ".json"))["transcription"]:
             t = s["text"].strip()

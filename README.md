@@ -40,6 +40,10 @@ git pull
 ./install.sh
 ```
 
+## Making the downloadable app
+
+`Cutroom/release.sh` builds `Cutroom/dist/Cutroom-<version>.dmg`: the app with its own ffmpeg, whisper.cpp and Python inside, so it needs no Terminal, Homebrew or developer tools. Apple silicon, macOS 15 or later. The first run compiles the tools from source (about 10 minutes, into `Cutroom/.tools`). To run on other Macs it has to be signed with a Developer ID and checked by Apple: see the top of the script.
+
 ## Folders
 
 | Folder | What's in it |

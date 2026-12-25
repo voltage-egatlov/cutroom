@@ -2,10 +2,22 @@
 import json, math, os, struct, subprocess, wave
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-# Homebrew lives in /opt/homebrew on Apple silicon and in /usr/local on Intel
-BREW = next((b for b in ("/opt/homebrew", "/usr/local") if os.path.exists(b + "/opt/ffmpeg-full/bin/ffmpeg")), "/opt/homebrew")
-FF = BREW + "/opt/ffmpeg-full/bin/ffmpeg"
-FP = BREW + "/opt/ffmpeg-full/bin/ffprobe"
+
+
+def _kit():
+    """The folder with ffmpeg, ffprobe and whisper-cli that comes inside a downloaded Cutroom.app, or None.
+    The app names it when it runs a script, and leaves a note in 07_scripts/.tools for runs from Terminal."""
+    note = os.path.join(ROOT, "07_scripts", ".tools")
+    for d in (os.environ.get("CUTROOM_TOOLS"), open(note).read().strip() if os.path.exists(note) else None):
+        if d and os.path.exists(os.path.join(d, "ffmpeg")): return d
+
+
+KIT = _kit()
+if KIT:
+    FF, FP, WHISPER = (os.path.join(KIT, x) for x in ("ffmpeg", "ffprobe", "whisper-cli"))
+else:  # Homebrew lives in /opt/homebrew on Apple silicon and in /usr/local on Intel
+    BREW = next((b for b in ("/opt/homebrew", "/usr/local") if os.path.exists(b + "/opt/ffmpeg-full/bin/ffmpeg")), "/opt/homebrew")
+    FF, FP, WHISPER = BREW + "/opt/ffmpeg-full/bin/ffmpeg", BREW + "/opt/ffmpeg-full/bin/ffprobe", "whisper-cli"
 MODEL = os.path.join(ROOT, "06_assets/models/ggml-small.en.bin")
 GRADE_SH = os.path.join(ROOT, "07_scripts/grade.sh")
 LUT = os.path.join(ROOT, "06_assets/luts/room_warm.cube")

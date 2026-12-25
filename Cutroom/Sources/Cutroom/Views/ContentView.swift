@@ -6,7 +6,9 @@ struct ContentView: View {
     var body: some View {
         @Bindable var app = app
         Group {
-            if let setup = app.setup {
+            if app.needsFolder {
+                WelcomeView()
+            } else if let setup = app.setup {
                 SetupView(model: setup)
             } else {
                 NavigationSplitView {

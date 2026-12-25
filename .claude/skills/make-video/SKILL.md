@@ -47,7 +47,7 @@ Check before showing the user — sound too, not just words and frames: measure 
 - Show the user nothing while a `WARN` line is left. Fix it in the edit list and re-render, or, if the cut is deliberate, sign it off on that piece: `"ok": ["ends"], "ok_why": "…"` (tags: edge, ends, starts, fragment, lead, trail, noise, false_start, cut_off). A phrase said twice anywhere in the video (e.g. "my friend Josh" in two lines) is flagged too; keep one, or list a deliberate callback in `"ok_repeats": [...]` with `"ok_repeats_why"`. Signed-off lines still print as `ok …` with the reason.
 - Read the printed **story** top to bottom: each line must follow from the last (no topic jumps, no dropped bridge line). It's the one check no script can do.
 - Open `render_<name>/qa_broll.jpg` and look at every b-roll frame: does it show what is being said, and does it follow `rules.md`?
-- When the user catches something new, add a check to `qa.py` and a case to `test_qa.py` (`python3 07_scripts/pipeline/test_qa.py` must pass).
+- When the user catches something new: if the project has a `.cutroom.json` (its scripts come from the Cutroom app and are replaced when it updates), leave the scripts alone and offer a rule in `rules.md`. Otherwise add a check to `qa.py` and a case to `test_qa.py` (`python3 07_scripts/pipeline/test_qa.py` must pass).
 
 ## Cutroom app modes
 The Cutroom app runs this skill headless (`claude -p`). The prompt starts with the mode name. Do only that mode, then stop. Never render in these modes: the app runs `render.py --progress` itself.

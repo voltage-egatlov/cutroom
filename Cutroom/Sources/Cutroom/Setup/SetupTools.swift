@@ -2,8 +2,9 @@ import AppKit
 
 /// The Tools, Claude, Try it and Posting steps: everything that runs a command (see 07_scripts/setup.sh).
 extension SetupModel {
-    static let toolRows: [(id: String, name: String, why: String)] = [
+    static let toolRows: [(id: String, name: String, why: String)] = (ProjectFolder.selfContained ? [] : [
         ("brew", "Homebrew", "installs the rest"),
+    ]) + [
         ("video", "Video tools", "cuts and renders (ffmpeg)"),
         ("speech", "Speech to text", "hears what you say, on this Mac (whisper)"),
         ("model", "Speech model", "488 MB, once"),

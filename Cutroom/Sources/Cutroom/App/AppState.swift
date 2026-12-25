@@ -22,7 +22,17 @@ final class AppState {
     /// The setup wizard, while it's open (it takes the whole window).
     var setup: SetupModel?
 
+    /// A downloaded app that hasn't been given a folder yet (or whose folder is gone).
+    var needsFolder = false
+
     init() {
+        if ProjectFolder.selfContained {
+            guard UserDefaults.standard.string(forKey: Workspace.rootKey) != nil, FileManager.default.fileExists(atPath: ws.root.path) else {
+                needsFolder = true
+                return
+            }
+            do { try ProjectFolder.update(ws.root) } catch { message = "Couldn't update the project folder: \(error.localizedDescription)" }
+        }
         refreshEpisodes()
         connections.checkClaude(ws)
         offerSetup()
@@ -48,19 +58,35 @@ final class AppState {
         return j
     }
 
-    func chooseRoot() {
+    static func pickFolder(_ message: String) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.message = "Choose the Cutroom project folder (the one with install.sh in it)"
-        if panel.runModal() == .OK, let url = panel.url {
-            UserDefaults.standard.set(url.path, forKey: Workspace.rootKey)
-            ws = Workspace(root: url)
-            selected = nil
-            refreshEpisodes()
-            setup?.stop()
-            setup = nil
-            offerSetup()
+        panel.canCreateDirectories = true
+        panel.message = message
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    func chooseRoot() {
+        guard let u = Self.pickFolder(ProjectFolder.selfContained ? "Choose your project folder, or a place for a new one"
+                                                                  : "Choose the Cutroom project folder (the one with install.sh in it)") else { return }
+        open(ProjectFolder.selfContained ? ProjectFolder.place(for: u) : u)
+    }
+
+    /// Makes `root` the project folder, filling it in when it's new.
+    func open(_ root: URL) {
+        do { try ProjectFolder.update(root) } catch {
+            message = "Couldn't set up that folder: \(error.localizedDescription)"
+            return
         }
+        UserDefaults.standard.set(root.path, forKey: Workspace.rootKey)
+        needsFolder = false
+        ws = Workspace(root: root)
+        selected = nil
+        refreshEpisodes()
+        connections.checkClaude(ws)
+        setup?.stop()
+        setup = nil
+        offerSetup()
     }
 }

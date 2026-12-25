@@ -32,7 +32,7 @@ final class Job {
 }
 
 enum Shell {
-    /// Runs `command` through a login zsh (so Homebrew's ffmpeg-full, whisper-cli, python3 and `claude` are on PATH
+    /// Runs `command` through a login zsh (so the app's own tools or Homebrew's ffmpeg-full, whisper-cli, python3 and `claude` are on PATH
     /// even when the app is launched from Finder). stdout and stderr lines arrive on the main thread.
     @discardableResult
     static func run(_ command: String, cwd: URL, job: Job? = nil,
@@ -40,13 +40,20 @@ enum Shell {
                     completion: ((Int32) -> Void)? = nil) -> Process {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", command]
+        // The app's own tools come first; the login shell puts its own PATH in front, so they're added after that.
+        let tools = ProjectFolder.tools.map { "export PATH=\(quote($0.path)):\"$PATH\"; " } ?? ""
+        p.arguments = ["-lc", tools + command]
         p.currentDirectoryURL = cwd
         var env = ProcessInfo.processInfo.environment
         env["PYTHONUNBUFFERED"] = "1"
         // Claude Code installs here, but only .zshrc adds it to PATH, and a login shell doesn't read that.
         env["PATH"] = NSHomeDirectory() + "/.local/bin:" + (env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin")
             + ":/opt/homebrew/bin:/usr/local/bin"      // Homebrew, for a Mac whose shell profile doesn't mention it
+            + ":" + NSHomeDirectory() + "/Library/Application Support/Cutroom/bin"      // what setup.sh downloads
+        if let t = ProjectFolder.tools {
+            env["CUTROOM_TOOLS"] = t.path
+            env["PYTHONDONTWRITEBYTECODE"] = "1"     // nothing may be written inside the app: it would break its signature
+        }
         p.environment = env
         p.standardInput = FileHandle.nullDevice      // claude waits for input otherwise
         let pipe = Pipe()

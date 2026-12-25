@@ -44,7 +44,7 @@ def whisper(path, a, b):
     w = os.path.join(TMP, "w.wav")
     subprocess.run([FF, "-v", "error", "-y", "-ss", f"{max(0, a):.3f}", "-t", f"{b - max(0, a):.3f}", "-i", path,
                     "-map", "0:a:0", "-ac", "1", "-ar", "16000", w], check=True)
-    o = subprocess.run(["whisper-cli", "-m", MODEL, "-f", w, "-np", "-nt"], capture_output=True, text=True).stdout
+    o = subprocess.run([WHISPER, "-m", MODEL, "-f", w, "-np", "-nt"], capture_output=True, text=True).stdout
     return re.sub(r"\[[^\]]*\]|\([^)]*\)", "", " ".join(o.split())).strip()
 
 ENDP = re.compile(r"[.?!][\"'”’)]*$")

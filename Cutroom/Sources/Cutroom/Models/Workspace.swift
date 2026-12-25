@@ -13,6 +13,7 @@ struct Workspace: Equatable {
         if let p = Bundle.main.object(forInfoDictionaryKey: "CutroomRoot") as? String, FileManager.default.fileExists(atPath: p) {
             return Workspace(root: URL(fileURLWithPath: p))
         }
+        if ProjectFolder.selfContained { return Workspace(root: ProjectFolder.standard) }
         return Workspace(root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath))
     }
 

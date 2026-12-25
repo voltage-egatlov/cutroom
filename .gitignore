@@ -1,0 +1,49 @@
+# secrets / links
+.vercel
+.env*
+
+# personal: my videos, ideas, notes, pictures and post history. On this Mac only, never pushed.
+# (Git no longer backs these up either.)
+/00_ideas/
+/02_work/
+/06_assets/feed/
+/07_scripts/_old/
+/08_published/
+/research/
+/spec/
+/style/
+/.crew/
+/CLAUDE.md
+.claude/worktrees/
+
+# footage and renders (34 GB; kept on the drive, never in git)
+01_raw/
+03_projects/
+04_review/
+05_exports/
+02_work/**/render_*/
+02_work/**/audio/
+02_work/**/thumbs/
+02_work/**/_old/
+*.mov
+*.mp4
+*.MP4
+*.wav
+
+# large assets: whisper model (re-download), music (see 06_assets/music/SOURCES.md)
+06_assets/models/
+06_assets/fonts/
+06_assets/music/*.mp3
+06_assets/music/*.m4a
+
+# built binaries (rebuild with swiftc, see top of each .swift)
+07_scripts/pipeline/gaze
+07_scripts/pipeline/subject
+__pycache__/
+
+# local agent state
+.claude/session-state.md
+.claude/settings.local.json
+.agent-logbook.md
+.agent-logbook.lock
+.DS_Store

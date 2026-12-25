@@ -1,0 +1,37 @@
+{
+  "name": "Starter",
+  "captions": {
+    "font": "Helvetica-Bold",
+    "size": 104,
+    "stretch": [
+      100,
+      100
+    ],
+    "words": 3,
+    "upper": false,
+    "color": "#FFFFFF",
+    "outline": "#1A1A1A",
+    "plate": null,
+    "place": "low",
+    "light": "#F4F1EE"
+  },
+  "pictures": {
+    "frame": "border",
+    "border": 4
+  },
+  "zoom": [
+    [
+      1.0,
+      1.035
+    ],
+    [
+      1.09,
+      1.125
+    ]
+  ],
+  "music": 0.13,
+  "whoosh": 0.0,
+  "clean_open": false,
+  "broll_faces": true,
+  "timezone": null
+}

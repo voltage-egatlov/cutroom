@@ -25,7 +25,8 @@ Your style is saved as two files you can read and edit: one for how it looks, on
 ## What you need
 
 - A Mac with Apple silicon, macOS 15 or later, and about 5 GB free
-- A paid Claude plan. Cutroom runs Claude Code on your Mac, signed in with your own account, and uses your plan's limits
+- Claude Code, which setup installs for you. Sign in to it with your own paid Claude plan, or give Cutroom your own Anthropic API key and pay per use
+- To be 18 or older, which Claude requires
 - Videos in English, for now
 - To post from the app: a free [Buffer](https://buffer.com) account and a free [Vercel](https://vercel.com) account. Without them, finished videos wait in a folder
 
@@ -38,6 +39,10 @@ Your style is saved as two files you can read and edit: one for how it looks, on
 ## Where your footage goes
 
 Editing and turning speech into text happen on your Mac, and your original clips are never changed. Claude gets the text of what you said and still frames from your clips, not the videos themselves. If you schedule a post, the finished video is uploaded to your own Vercel storage so Buffer can fetch it.
+
+## Pictures from the web
+
+Claude looks for pictures of things you mention, and prefers free ones and official press images. It notes where each one came from in the video's `img/SOURCES.md`. You're responsible for having the right to use what you post.
 
 ## Good to know
 

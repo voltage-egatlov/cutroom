@@ -54,6 +54,7 @@ enum Shell {
             env["CUTROOM_TOOLS"] = t.path
             env["PYTHONDONTWRITEBYTECODE"] = "1"     // nothing may be written inside the app: it would break its signature
         }
+        if command.contains("claude "), let key = APIKey.current { env["ANTHROPIC_API_KEY"] = key }
         p.environment = env
         p.standardInput = FileHandle.nullDevice      // claude waits for input otherwise
         let pipe = Pipe()

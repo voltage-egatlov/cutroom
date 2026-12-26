@@ -47,6 +47,8 @@ struct ScheduleSheet: View {
                     .font(.callout)
                 }
             }
+            Text("Make sure you may use every picture in the video. Where Claude found them: 02_work/\(plan.episode)/img/SOURCES.md")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

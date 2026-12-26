@@ -26,6 +26,11 @@ struct ContentView: View {
         }
         .sheet(isPresented: $app.showImport) { ImportSheet() }
         .sheet(isPresented: $app.showShortcuts) { ShortcutsSheet() }
+        .sheet(isPresented: $app.showSignIn) { ClaudeSignInSheet() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            // Back from signing in in Terminal.
+            if !app.needsFolder, app.connections.needsLogin || app.showSignIn { app.connections.checkClaude(app.ws) }
+        }
         .sheet(item: $app.postPlan) { plan in
             ScheduleSheet(plan: plan) { caption, when in
                 let s = app.session?.name == plan.episode ? app.session! : EpisodeSession(name: plan.episode, ws: app.ws)

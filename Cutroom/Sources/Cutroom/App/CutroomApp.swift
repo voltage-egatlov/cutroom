@@ -27,7 +27,7 @@ struct CutroomApp: App {
                 Button("Choose Project Folder…") { app.chooseRoot() }.disabled(app.job?.running == true)
                 Button("Set Up Cutroom…") { app.startSetup() }.disabled(app.needsFolder || app.setup != nil || app.job?.running == true)
                 Button("Refresh") { app.refreshAll() }.keyboardShortcut("r").disabled(app.needsFolder)
-                Button("Log In to Claude…") { app.logIn() }.disabled(app.needsFolder || app.connections.loggingIn)
+                Button("Claude Account…") { app.showSignIn = true }.disabled(app.needsFolder)
             }
             CommandGroup(replacing: .undoRedo) {
                 Button("Undo") { app.session?.undo() }

@@ -272,10 +272,9 @@ struct ClaudeStep: View {
                 SetupStatusRow(name: "Claude Code", text: model.claudeInstalled == true ? "Installed" : "The program Cutroom runs", ok: model.claudeInstalled) {
                     if model.claudeInstalled == false { Button("Install") { model.installClaude() }.disabled(model.working != nil) }
                 }
-                SetupStatusRow(name: "Your Claude account", text: app.connections.loggingIn ? "Finish the login in your browser"
-                          : signedIn == true ? "Signed in" : "Sign in with your browser. Needs a paid Claude plan.", ok: signedIn) {
-                    if app.connections.loggingIn { Button("Cancel") { app.connections.cancelLogin() } }
-                    else if signedIn == false { Button("Sign in") { app.logIn() }.disabled(model.claudeInstalled != true) }
+                SetupStatusRow(name: "Your Claude account", text: signedIn != true ? "Sign in to Claude Code with a paid Claude plan, or use an API key"
+                               : app.connections.usesKey ? "Using your API key" : "Signed in to Claude Code", ok: signedIn) {
+                    Button(signedIn == true ? "Change…" : "Set up…") { app.showSignIn = true }.disabled(model.claudeInstalled != true)
                 }
                 SetupStatusRow(name: "Test", text: model.claudeTested ? "Works. Claude can read your project." : "Claude reads one small file in your folder", ok: model.claudeTested) {
                     if !model.claudeTested { Button("Run test") { model.testClaude() }.disabled(signedIn != true || model.working != nil) }
@@ -283,6 +282,8 @@ struct ClaudeStep: View {
             }
             SetupWorkLine(model: model, names: ["claude", "test"])
             Text("**What Claude can do.** Work in your project folder and search the web for pictures. It's told to leave your original clips alone, and it only posts with a caption and time you've approved.")
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text("**Your part.** You need to be 18 or older to use Claude. Pictures it finds online can belong to someone: you're responsible for having the right to use them. Each video's img/SOURCES.md says where they came from.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .onChange(of: model.claudeInstalled) { if model.claudeInstalled == true { app.connections.checkClaude(model.ws) } }

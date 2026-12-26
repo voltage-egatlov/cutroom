@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The Claude sign-in and the Buffer connection that Polish and Schedule depend on, for the sidebar's Log in and Refresh.
+/// The Claude sign-in and the Buffer connection that Polish and Schedule depend on, for the sidebar and setup.
 @Observable
 final class Connections {
     enum Claude: Equatable { case unknown, signedOut, signedIn(until: Date?) }
@@ -14,8 +14,10 @@ final class Connections {
     /// The first check since launch is done.
     var checkedClaude = false
     var checking = false
-    var loggingIn = false
-    @ObservationIgnored private var login: Process?
+    /// Claude is paid for with an API key, not a plan.
+    var usesKey = false
+    /// What to type in Terminal to sign in to Claude Code.
+    var signInCommand = "claude auth login"
 
     private struct Saved: Codable {
         var signedIn: Bool?
@@ -43,7 +45,7 @@ final class Connections {
         if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: Self.key) }
     }
 
-    /// Log in is only offered when it's needed.
+    /// Sign-in help is only offered when it's needed.
     var needsLogin: Bool { claude == .signedOut || (claude == .unknown && checkedClaude) }
 
     /// The sign-in ends within a week.
@@ -54,11 +56,12 @@ final class Connections {
 
     var claudeLine: String {
         switch claude {
-        case .unknown: return checkedClaude ? "Claude: couldn't check the login" : "Claude: not checked yet"
+        case .unknown: return checkedClaude ? "Claude: couldn't check the sign-in" : "Claude: not checked yet"
         case .signedOut: return "Claude: signed out"
         case .signedIn(let d):
+            if usesKey { return "Claude: using your API key" }
             guard let d else { return "Claude: signed in" }
-            if endsSoon { return "Claude: log in again by \(d.formatted(.dateTime.month().day()))" }
+            if endsSoon { return "Claude: sign in again by \(d.formatted(.dateTime.month().day()))" }
             return "Claude: signed in until \(d.formatted(.dateTime.month().day()))"
         }
     }
@@ -70,6 +73,7 @@ final class Connections {
         var out = ""
         Shell.run("claude auth status --json", cwd: ws.root, onLine: { out += $0 + "\n" }, completion: { [self] _ in
             let now = Self.parseStatus(out)
+            usesKey = out.contains(#""authMethod": "api_key""#)
             if now != .unknown { claude = now }          // no answer: keep what was known
             checkedClaude = true
             if case .signedIn = now { then?(true) } else { then?(false) }
@@ -85,26 +89,13 @@ final class Connections {
         return on ? .signedIn(until: PostPlan.date(o["loginExpiresAt"])?.addingTimeInterval(-3 * 86400)) : .signedOut
     }
 
-    /// Opens Claude's sign-in page in the browser and waits for it to be finished there.
-    /// The output isn't logged: it holds the sign-in link.
-    func logIn(_ ws: Workspace, done: @escaping (String?) -> Void) {
-        guard !loggingIn else { return }
-        loggingIn = true
-        login = Shell.run("exec claude auth login", cwd: ws.root, completion: { [self] code in
-            let cancelled = login == nil
-            loggingIn = false
-            login = nil
-            checkClaude(ws) { ok in
-                if cancelled { return }
-                done(code == 0 && ok ? nil : "The sign-in didn't finish. Try again, or run claude auth login in Terminal.")
-            }
+    /// Its own installer puts Claude Code where Terminal may not find it by name.
+    func findClaude(_ ws: Workspace) {
+        var path = ""
+        Shell.run("command -v claude", cwd: ws.root, onLine: { path = $0 }, completion: { [self] _ in
+            let own = path == NSHomeDirectory() + "/.local/bin/claude"
+            signInCommand = (own ? "~/.local/bin/claude" : "claude") + " auth login"
         })
-    }
-
-    func cancelLogin() {
-        let p = login
-        login = nil
-        p?.terminate()
     }
 
     // MARK: Buffer
@@ -204,12 +195,6 @@ extension AppState {
                     refreshEpisodes()
                 }
             }
-        }
-    }
-
-    func logIn() {
-        connections.logIn(ws) { [weak self] problem in
-            if let problem { self?.message = problem }
         }
     }
 }

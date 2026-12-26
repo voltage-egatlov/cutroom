@@ -13,6 +13,8 @@ final class AppState {
     var job: Job?
     var showLog = false
     var showShortcuts = false
+    /// How to sign in to Claude Code, or give an API key.
+    var showSignIn = false
     /// Shown as an alert.
     var message: String?
     /// Claude's proposed post, waiting for approval.

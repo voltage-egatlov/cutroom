@@ -28,19 +28,17 @@ struct EpisodeListView: View {
         } isTargeted: { dropTargeted = $0 }
         .safeAreaInset(edge: .bottom) {
             VStack(alignment: .leading, spacing: 6) {
-                ConnectionStatus(connections: app.connections) { app.logIn() }
+                ConnectionStatus(connections: app.connections) { app.showSignIn = true }
                 HStack {
                 Button { app.showImport = true } label: { Label("Import", systemImage: "square.and.arrow.down") }
                 Spacer()
-                if app.connections.loggingIn {
-                    Button("Cancel login") { app.connections.cancelLogin() }
-                } else if app.connections.needsLogin {
-                    Button { app.logIn() } label: { Label("Log in", systemImage: "person.crop.circle") }
+                if app.connections.needsLogin {
+                    Button { app.showSignIn = true } label: { Label("Claude", systemImage: "person.crop.circle") }
                         .foregroundStyle(.orange)
-                        .help("Sign in to Claude in your browser")
+                        .help("How to sign in to Claude")
                 }
                 Button { app.refreshAll() } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Refresh: check the Claude login and Buffer, and mark posts that went out (⌘R)")
+                    .help("Refresh: check the Claude sign-in and Buffer, and mark posts that went out (⌘R)")
                     .accessibilityLabel("Refresh")
                     .disabled(app.connections.checking)
                 Button { app.showShortcuts = true } label: { Image(systemName: "questionmark.circle") }
@@ -59,16 +57,14 @@ struct EpisodeListView: View {
 /// Two small lines above the sidebar buttons: the Claude sign-in and the last Buffer check.
 private struct ConnectionStatus: View {
     let connections: Connections
-    let logIn: () -> Void
+    let signIn: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if connections.loggingIn {
-                line("Finish the login in your browser", .orange)
-            } else if connections.endsSoon {
-                Button(action: logIn) { line(connections.claudeLine, .orange) }
+            if connections.endsSoon {
+                Button(action: signIn) { line(connections.claudeLine, .orange) }
                     .buttonStyle(.plain)
-                    .help("Click to sign in again in your browser")
+                    .help("How to sign in again")
             } else {
                 line(connections.claudeLine, connections.claude == .signedOut ? .red
                      : connections.claude == .unknown ? .gray : .green)

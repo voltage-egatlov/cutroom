@@ -86,7 +86,7 @@ enum ClaudeRunner {
         + " its note. Overlays marked \"mine\": true were placed by hand: keep their time, clip and picture. Then add what's still"
         + " missing: b-roll cutaways, internet pictures (save them in 02_work/\(ep)/img/ with SOURCES.md),"
         + " the object's sound, captions, caption accent colour, cover and music, all written into 02_work/\(ep)/edit.json."
-        + " Never change \"captions\" in edit.json: those are the user's own caption changes. Correct other misheard words with \"fix\"."
+        + " Never change \"captions\" in edit.json: those are the user's own caption changes. Proofread the other captions as the skill describes and correct misheard words with \"fix\"."
         + (hasNewNotes
            ? " The user's new instructions are \(which): apply them. Any earlier sections were handled before; don't undo them."
            : " There are no new instructions. If 02_work/\(ep)/notes.md exists, its sections were handled before; don't undo them.")

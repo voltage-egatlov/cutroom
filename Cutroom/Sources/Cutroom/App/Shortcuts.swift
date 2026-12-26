@@ -23,6 +23,9 @@ extension EpisodeSession {
         case 36 where mods.isEmpty && currentCaption != nil, 76 where mods.isEmpty && currentCaption != nil:     // return
             editingCaption = selectedCaption
             return true
+        case 53 where mods.isEmpty && section != nil:                   // esc
+            stopHearing(); section = nil
+            return true
         case 123: dir = -1                                              // left arrow
         case 124: dir = 1                                               // right arrow
         default:
@@ -33,6 +36,7 @@ extension EpisodeSession {
             case "p": addOverlay(picture: true)
             case "b": addOverlay(picture: false)
             case "c": addCaption()
+            case "r": markSection()
             case "," where currentCaption != nil: retimeCaption(selectedCaption!, .move, by: -1.0 / 30)
             case "." where currentCaption != nil: retimeCaption(selectedCaption!, .move, by: 1.0 / 30)
             case "j" where currentCaption != nil: mergeCaption(selectedCaption!)
@@ -228,6 +232,8 @@ struct ShortcutsSheet: View {
             ("⌥← ⌥→", "Select the previous / next word"),
             ("J", "Join it with the next word"),
             ("⌫", "Hide it"),
+            ("R", "Mark a section to listen to again"),
+            ("⇧ drag", "Mark it yourself, over the captions"),
         ]),
         ("Episode", [
             ("⌘1 ⌘2", "Cut / Review"),

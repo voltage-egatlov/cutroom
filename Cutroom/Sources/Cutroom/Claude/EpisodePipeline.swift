@@ -58,7 +58,7 @@ final class EpisodePipeline {
     /// One Claude pass over edit.json, then a render. Whatever Claude added or filled in gets its check mark.
     private func claude(_ prompt: String, round: Int) {
         let before = EditDocument.overlayList(ws.editURL(ep))
-        let captions = (try? EditDocument.load(ws.editURL(ep), analysis: nil))?.captions
+        let own = try? EditDocument.load(ws.editURL(ep), analysis: nil)
         ClaudeRunner.run(prompt: prompt, ws: ws, job: job) { [self] code in
             guard code == 0 else { return fail(code) }
             // Polish always ends by writing its checklist. Without it, rendering would pass off the old cut as polished.
@@ -67,7 +67,7 @@ final class EpisodePipeline {
                 return fail(1)
             }
             do {
-                if let captions, try EditDocument.keepCaptions(ws.editURL(ep), captions) {
+                if let own, try EditDocument.keepCaptions(ws.editURL(ep), own.captions, own.heardAgain) {
                     job.append("Put your own caption changes back the way you left them.")
                 }
                 try EditDocument.markClaudeWork(ws.editURL(ep), before: before)

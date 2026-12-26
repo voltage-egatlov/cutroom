@@ -11,7 +11,7 @@ Cutroom is a Mac app for making short vertical videos for TikTok and Instagram. 
 ## How a video gets made
 
 1. **Import.** Drop in your clips. Cutroom writes down what you said, and Claude makes a first cut: the best take of each line, in an order that tells a story.
-2. **Cut.** Trim, split and reorder on a timeline. Fix a caption's words or timing. Ask for a picture or b-roll at any moment. Whatever you take out goes on a shelf, so you can put it back.
+2. **Cut.** Trim, split and reorder on a timeline. Fix a caption's words or timing, or mark a section and have it listened to again. Ask for a picture or b-roll at any moment. Whatever you take out goes on a shelf, so you can put it back.
 3. **Polish.** Claude fills in what you asked for, adds what's missing and renders the video. It keeps your cut.
 4. **Review.** Watch the result next to a list of what was done and anything that looks off, like a clipped word or a repeated phrase.
 5. **Schedule, if you want.** Claude suggests captions from lines you actually said, and a time. You approve both, and it goes out through Buffer.

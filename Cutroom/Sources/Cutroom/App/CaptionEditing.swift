@@ -47,11 +47,12 @@ extension EpisodeSession {
 
     var captionsUpToDate: Bool {
         guard let heard else { return pieces.allSatisfy(\.isSilent) }
-        return heard.fix == captionFix && heard.per ?? 1 == style.captions.words && pieces.allSatisfy(heard.covers)
+        return heard.fix == captionFix && heard.per ?? 1 == style.captions.words && heard.again ?? [] == heardAgain
+            && pieces.allSatisfy(heard.covers)
     }
 
     private var listenKey: String {
-        pieces.map { "\($0.src)|\($0.inT)|\($0.outT)|\($0.caption ?? "-")" }.joined(separator: ",") + "\(captionFix)\(style.captions.words)"
+        pieces.map { "\($0.src)|\($0.inT)|\($0.outT)|\($0.caption ?? "-")" }.joined(separator: ",") + "\(captionFix)\(style.captions.words)\(heardAgain)"
     }
 
     func placeCaptions() {

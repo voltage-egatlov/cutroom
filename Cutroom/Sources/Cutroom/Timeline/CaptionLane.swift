@@ -2,7 +2,8 @@ import AppKit
 import SwiftUI
 
 /// The captions lane: one block per word as it shows on screen. Click to edit the word, drag to move it, drag an edge
-/// to change its timing, double-click empty space to add one, ⌫ hides. Small pink marks are hidden words: click to bring back.
+/// to change its timing, double-click empty space to add one, ⌫ hides. ⇧-drag (or drag over empty space) marks a section
+/// to listen to again. Small pink marks are hidden words: click to bring back.
 struct CaptionLane: View {
     @Bindable var session: EpisodeSession
     let zoom: Double
@@ -10,6 +11,7 @@ struct CaptionLane: View {
     let focus: () -> Void
 
     @State private var drag: (id: String, a: Double, b: Double)?
+    @State private var marking: ClosedRange<Double>?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -25,7 +27,8 @@ struct CaptionLane: View {
                     session.selectedCaption = nil
                     session.seekRequest = min(max(0, Double(p.x) / zoom), session.totalDuration)
                 }
-                .help("Double-click to add a word here")
+                .gesture(DragGesture(minimumDistance: 4).onChanged(mark).onEnded(endMark))
+                .help("Double-click to add a word here. Drag to mark a section to listen to again.")
             ForEach(session.captions) { c in
                 let s = drag?.id == c.id ? (a: drag!.a, b: drag!.b) : (a: c.start, b: c.end)
                 block(c)
@@ -42,11 +45,70 @@ struct CaptionLane: View {
                     .accessibilityLabel("Hidden caption \(h.text)")
             }
         }
+        .overlay(alignment: .topLeading) { sectionMark }
+        .coordinateSpace(name: "captions")
         .frame(width: width, height: OverlayLane.height, alignment: .topLeading)
+        .highPriorityGesture(DragGesture(minimumDistance: 4).modifiers(.shift).onChanged(mark).onEnded(endMark))
         .popover(isPresented: Binding(get: { editing != nil }, set: { if !$0 { session.editingCaption = nil } }),
                  attachmentAnchor: .rect(.rect(anchor)), arrowEdge: .top) {
             if let c = editing { CaptionEditor(session: session, caption: c).id(c.id) }
         }
+    }
+
+    // MARK: Section
+
+    private func span(_ v: DragGesture.Value) -> (Double, Double) {
+        (Double(v.startLocation.x) / zoom, Double(v.location.x) / zoom)
+    }
+
+    private func mark(_ v: DragGesture.Value) {
+        guard !session.hearingAgain else { return }
+        let (a, b) = span(v)
+        marking = max(0, min(a, b))...max(0, max(a, b))
+    }
+
+    private func endMark(_ v: DragGesture.Value) {
+        guard marking != nil else { return }
+        marking = nil
+        focus()
+        session.markSection(span(v).0, span(v).1)
+    }
+
+    /// The marked section, with an edge to drag at each end.
+    @ViewBuilder private var sectionMark: some View {
+        if let s = marking ?? session.section {
+            RoundedRectangle(cornerRadius: 4)
+                .fill(Color.orange.opacity(0.22))
+                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.orange, lineWidth: 2))
+                .allowsHitTesting(false)
+                .overlay(alignment: .leading) { sectionEdge(start: true) }
+                .overlay(alignment: .trailing) { sectionEdge(start: false) }
+                .frame(width: max(4, CGFloat((s.upperBound - s.lowerBound) * zoom)), height: OverlayLane.height)
+                .offset(x: CGFloat(s.lowerBound * zoom))
+                .accessibilityElement()
+                .accessibilityLabel("Marked section")
+        }
+    }
+
+    private func sectionEdge(start: Bool) -> some View {
+        Color.clear
+            .frame(width: 8)
+            .contentShape(Rectangle())
+            .onHover { inside in
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("captions"))
+                .onChanged { v in
+                    guard !session.hearingAgain, let s = session.section else { return }
+                    let t = max(0, Double(v.location.x) / zoom)
+                    marking = start ? min(t, s.upperBound - 0.1)...s.upperBound : s.lowerBound...max(t, s.lowerBound + 0.1)
+                }
+                .onEnded { _ in
+                    guard let m = marking else { return }
+                    marking = nil
+                    focus()
+                    session.trimSection(m, start: start)
+                })
     }
 
     private var editing: PlacedCaption? { session.captions.first { $0.id == session.editingCaption } }
@@ -149,6 +211,10 @@ private struct CaptionEditor: View {
                     }
                     .fixedSize()
                 }
+            }
+            Button("Listen to this part again…") {
+                session.selectedCaption = caption.id
+                saved { _ in session.markSection() }
             }
             if let e = caption.edit, session.captionEdits.indices.contains(e), !session.captionEdits[e].covers.isEmpty {
                 Button("Put back as heard") { act { session.resetCaption(caption.id) } }

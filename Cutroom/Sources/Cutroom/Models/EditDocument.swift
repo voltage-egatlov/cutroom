@@ -54,6 +54,8 @@ enum EditDocument {
         var overlays: [OverlayInfo]
         /// The user's caption changes.
         var captions: [CaptionEdit]
+        /// Sections the user had heard again.
+        var heardAgain: [HeardAgain]
         /// Spelling fixes for the heard captions.
         var fix: [String: String]
         /// Caption colour, "#RRGGBB".
@@ -91,20 +93,22 @@ enum EditDocument {
                                    mine: o["mine"] == .bool(true), byClaude: o["by"] == .string("claude"))
             }
         return Loaded(pieces: pieces, overlays: ovs, captions: (obj["captions"] as? [Any] ?? []).compactMap { CaptionEdit(JSONValue(any: $0)) },
-                      fix: obj["fix"] as? [String: String] ?? [:], accent: obj["accent"] as? String, data: data)
+                      heardAgain: HeardAgain.list(obj["heard_again"]), fix: obj["fix"] as? [String: String] ?? [:], accent: obj["accent"] as? String, data: data)
     }
 
     /// Writes `pieces` as the `speech` array, keeping every other key as it is on disk.
     /// `overlays`, when given, is written as is (its from/to must already be positions in `pieces`);
     /// otherwise the ones on disk go through `remap`. Returns the bytes written (to ignore our own write in the watcher).
     @discardableResult
-    static func save(_ url: URL, pieces: [SpeechPiece], overlays: [JSONValue]? = nil, captions: [CaptionEdit]? = nil) throws -> Data {
+    static func save(_ url: URL, pieces: [SpeechPiece], overlays: [JSONValue]? = nil, captions: [CaptionEdit]? = nil,
+                     heardAgain: [HeardAgain]? = nil) throws -> Data {
         var obj: [String: Any] = [:]
         if let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { obj = o }
         let old = (obj["overlays"] as? [Any])?.map(JSONValue.init(any:))
         let ovs = overlays ?? remap(old ?? [], to: pieces)
         if old != nil || !ovs.isEmpty { obj["overlays"] = ovs.map(\.any) }
         if let captions { obj["captions"] = captions.isEmpty ? nil : captions.map(\.json.any) }
+        if let heardAgain { obj["heard_again"] = heardAgain.isEmpty ? nil : heardAgain.map(\.any) }
         obj["speech"] = pieces.map { p -> [String: Any] in
             var d: [String: Any] = ["src": p.src, "in": round2(p.inT), "out": round2(p.outT)]
             for (k, v) in p.extra { d[k] = v.any }
@@ -124,9 +128,11 @@ enum EditDocument {
     }
 
     /// Puts the user's caption changes back if a Claude run altered them. Returns true if it had to.
-    static func keepCaptions(_ url: URL, _ mine: [CaptionEdit]) throws -> Bool {
+    static func keepCaptions(_ url: URL, _ mine: [CaptionEdit], _ again: [HeardAgain]) throws -> Bool {
         guard var obj = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any],
-              (obj["captions"] as? [Any] ?? []).map({ CaptionEdit(JSONValue(any: $0)) }) != mine.map(Optional.some) else { return false }
+              (obj["captions"] as? [Any] ?? []).map({ CaptionEdit(JSONValue(any: $0)) }) != mine.map(Optional.some)
+                || HeardAgain.list(obj["heard_again"]) != again else { return false }
+        obj["heard_again"] = again.isEmpty ? nil : again.map(\.any)
         obj["captions"] = mine.isEmpty ? nil : mine.map(\.json.any)
         try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
             .write(to: url, options: .atomic)

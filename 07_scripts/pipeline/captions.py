@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Caption words for an edit list, kept so Cutroom shows (and lets the user edit) the captions render.py burns in.
 
-Usage: python3 07_scripts/pipeline/captions.py 02_work/<episode>/edit.json
+Usage: python3 07_scripts/pipeline/captions.py 02_work/<episode>/edit.json [--text]
+  --text: also print the captions of each piece as one line, to proofread ("fix" applied, the user's changes included)
 Listens to the parts of the cut that haven't been heard yet and updates 02_work/<episode>/captions.json
 (captions_<name>.json for an edit list called <name>.json). render.py calls the same code.
 
@@ -14,9 +15,11 @@ their footage when pieces are trimmed, split or moved:
 
 The user's own changes are the edit list's "captions": [{"src", "in", "out", "text", "covers": [[a, b], ...]}, ...]
   "covers" = the automatic blocks it stands in for (none for an added word); "hidden": true = not shown.
+Sections the user had heard again are its "heard_again": [{"src", "in", "out", "words": [[a, b, word], ...]}, ...]
+  these words replace the heard ones there, before fixes ("again" in captions.json = the list "blocks" was made with).
 The placing rules (`place`) are mirrored in Cutroom's Models/Captions.swift: change both together.
 """
-import difflib, fcntl, json, os, re, subprocess, sys, tempfile
+import difflib, fcntl, json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 from common import *
 import style
@@ -118,7 +121,8 @@ def ensure(edl_path, edl=None, clips=None):
         # more words at once must still fit the safe width (a letter is about half as wide as it's high)
         fit = int(900 / (cap["size"] * 0.5 * cap["stretch"][0] / 100))
         C = {"done": done, "words": words, "fix": fix, "per": per,
-             "blocks": {s: _blocks(w, fix, per, fit) for s, w in words.items()}}
+             "blocks": {s: _blocks(w, fix, per, fit) for s, w in _with_again(words, edl).items()}}
+        if edl.get("heard_again"): C["again"] = edl["heard_again"]
         if json.dumps(C, sort_keys=True) != before:
             tmp = path + ".tmp"
             with open(tmp, "w") as f: json.dump(C, f, ensure_ascii=False, sort_keys=True)
@@ -169,6 +173,77 @@ def _stitch(old, new, x, y, covers):
 def _norm(x): return re.sub(r"[^a-z0-9&']", "", x.lower())
 
 
+# ---------- a section heard again ----------
+def _with_again(words, edl):
+    """the heard words, with the sections the user had heard again (edit list "heard_again") in place"""
+    words = dict(words)
+    for g in edl.get("heard_again", []):
+        rest = [w for w in words.get(g["src"], []) if not g["in"] <= (w[0] + w[1]) / 2 < g["out"]]
+        words[g["src"]] = sorted(rest + g["words"])
+    return words
+
+
+# ways to listen to a section: seconds of the clip around it, denoised like the cut or not, and how the names the user
+# gave are put to whisper (some it only picks up as a bare word, others only inside a sentence)
+VIEWS = [(2.0, True, "In this video: {}."), (4.0, True, "In this video: {}."), (4.0, False, "In this video: {}."), (2.0, True, "{}")]
+
+
+def again(edl_path, parts, hint=""):
+    """Listens to parts of the cut ([[clip, a, b], ...]) once more, in different ways: the same sound heard the same
+    way would only give the same words. Changes nothing. Returns what it says now and the readings that differ:
+    {"now": text, "readings": [{"text", "parts": [{"src", "in", "out", "words"}, ...]}, ...]}"""
+    edl = json.load(open(edl_path)); C = ensure(edl_path, edl)
+    A = json.load(open(os.path.join(os.path.dirname(os.path.abspath(edl_path)), "analysis.json")))
+    clips, srcdir, fix = A["clips"], os.path.join(ROOT, A["src_dir"]), edl.get("fix", {})
+    have = _with_again(C["words"], edl)
+    mid = lambda w: (w[0] + w[1]) / 2
+    joined = []
+    for src, a, b in parts:  # neighbouring pieces of one clip are heard in one go
+        if joined and joined[-1][0] == src and abs(joined[-1][2] - a) < 0.02: joined[-1][2] = b
+        else: joined.append([src, a, b])
+    hint = " ".join(hint.split())
+    views = VIEWS if hint else VIEWS[:3]
+
+    def hear(part, view, stem):
+        (src, a, b), (around, dn, ask) = part, view
+        opts = ["--prompt", ask.format(hint)] if hint else []
+        lo, hi = max(0.0, a - around), min(clips[src]["dur"], b + around)
+        one = {"speech": [{}], "denoise": edl.get("denoise", True) if dn else False}
+        new = [w for _, w in _group(one, [(src, lo, hi)], clips, srcdir, [0], stem, opts)]
+        old = [w for w in have.get(src, []) if lo <= mid(w) < hi]
+        left = [w for w in old if mid(w) < a]; right = [w for w in old if mid(w) >= b]
+        ws = _stitch(old, new, a, b, left[-1:] + right[:1])  # the words on either side stay exactly as they are
+        ws = ws[len(left):len(ws) - len(right)]
+        ws = [w for w in ws if a - 0.3 <= mid(w) < b + 0.3]
+        lim = b  # edge words come out slightly mistimed: keep them all inside the section, in order
+        for w in reversed(ws):
+            if w[1] > lim: w[1] = lim
+            if w[0] > w[1] - 0.08: w[0] = round(w[1] - 0.08, 3)
+            lim = w[0]
+        lim = a
+        for w in ws:
+            if w[0] < lim: w[0] = lim
+            if w[1] < w[0] + 0.08: w[1] = round(w[0] + 0.08, 3)
+            lim = w[0] + 0.08
+        return {"src": src, "in": a, "out": b, "words": ws}
+
+    with tempfile.TemporaryDirectory() as td, ThreadPoolExecutor(3) as pool:
+        jobs = [[pool.submit(hear, p, v, os.path.join(td, f"{k}_{n}")) for n, p in enumerate(joined)] for k, v in enumerate(views)]
+        heard, failed = [], None
+        for js in jobs:  # one way failing doesn't spoil the others
+            try: heard.append([j.result() for j in js])
+            except (subprocess.CalledProcessError, ValueError, OSError) as e: failed = e
+    if not heard: raise failed
+    say = lambda ps: " ".join(w[2] for p in ps for w in _fixed(p["words"], fix))
+    now = [{"words": [w for w in have.get(s, []) if a <= mid(w) < b]} for s, a, b in joined]
+    out, seen = [], {_norm(say(now)), ""}
+    for ps in heard:
+        if (key := _norm(say(ps))) in seen: continue
+        if len(say(ps).split()) < len(say(now).split()) / 2: continue  # lost most of it: nothing to offer
+        seen.add(key); out.append({"text": say(ps), "parts": ps})
+    return {"now": say(now), "readings": out}
+
+
 # ---------- listening: transcribe each piece alone (accurate text), time words by the voice itself ----------
 def _listen(edl, pieces, clips, srcdir, need):
     """{piece: [[a, b, word]]} in source-clip seconds, for the pieces in `need`"""
@@ -197,7 +272,26 @@ def _listen(edl, pieces, clips, srcdir, need):
     return out
 
 
-def _group(edl, pieces, clips, srcdir, g, stem):
+TURNS = 3  # whisper runs at once on this Mac, over every episode and render together: more only slow each other down
+
+
+def _whisper(args, **kw):
+    """runs whisper-cli when it's this one's turn"""
+    held = None
+    try:
+        while held is None:
+            for k in range(TURNS):
+                fd = os.open(os.path.join(tempfile.gettempdir(), f"cutroom-whisper-{k}.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); held = fd; break
+                except BlockingIOError: os.close(fd)
+            else: time.sleep(0.1)
+        return subprocess.run([WHISPER, "-m", MODEL, *args], check=True, **kw)
+    finally:
+        if held is not None: os.close(held)
+
+
+def _group(edl, pieces, clips, srcdir, g, stem, hint=()):
+    """`hint`: extra whisper options"""
     speech = edl["speech"]
     wav, starts, t, ins, graph = stem + ".wav", [], 0.0, [], []
     for k, i in enumerate(g):
@@ -212,7 +306,7 @@ def _group(edl, pieces, clips, srcdir, g, stem):
     run([FF, "-v", "error", "-y", "-i", stem + "_48k.wav", "-ac", "1", "-ar", "16000", wav])
     total = t
     # word-level timing straight from whisper (-ml 1 -sow = one segment per word)
-    run([WHISPER, "-m", MODEL, "-f", wav, "-oj", "-of", stem, "-np", "-ml", "1", "-sow"],
+    _whisper(["-f", wav, "-oj", "-of", stem, "-np", "-ml", "1", "-sow", *hint],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     segs = [(x["offsets"]["from"] / 1000, x["offsets"]["to"] / 1000, x["text"].strip())
             for x in json.load(open(stem + ".json"))["transcription"]]
@@ -221,7 +315,7 @@ def _group(edl, pieces, clips, srcdir, g, stem):
     # whisper's word-level mode drops capitals and sometimes words: take the words from a normal pass
     # and give each the time of its match in the word-level pass (unmatched words are spaced between)
     # (plain text output: the JSON output of this pass comes back all lowercase)
-    full = subprocess.run([WHISPER, "-m", MODEL, "-f", wav, "-np", "-nt"], capture_output=True, text=True).stdout
+    full = _whisper(["-f", wav, "-np", "-nt", *hint], capture_output=True, text=True).stdout
     full = re.sub(r"\[[^\]]*\]|\([^)]*\)", "", " ".join(full.split())).split()
     if not full:  # only "[Music]" and the like: nobody speaks here
         segs = []
@@ -336,19 +430,7 @@ def _fixed(words, fix):
 def _blocks(words, fix, per=1, fit=99):
     """one word at a time; a tiny word ("a", "of") rides with its neighbour so nothing flashes.
     `per` > 1: up to that many words together, within `fit` letters, never across a pause or the end of a sentence"""
-    if per > 1:
-        out, full = [], True
-        for a, b, w in _fixed(words, fix):
-            ends = bool(re.search(r"[.?!][\"”]?$", w))
-            w = re.sub(r"[,.?!;:]+$", "", re.sub(r"[\"“”]", "", w))
-            if not w:
-                full = full or ends; continue
-            c = out[-1] if out else None
-            if c and not full and c[3] < per and len(c[2]) + 1 + len(w) <= fit and 0 <= a - c[0] and a - c[1] < 0.4:
-                c[1], c[2], c[3] = b, c[2] + " " + w, c[3] + 1
-            else: out.append([a, b, w, 1])
-            full = ends
-        return [[round(a, 3), round(b, 3), w] for a, b, w, _ in out]
+    if per > 1: return _phrases(_fixed(words, fix), per, fit)
     chunks = []
     for a, b, w in _fixed(words, fix):
         w = re.sub(r"[,.?!;:]+$", "", re.sub(r"[\"“”]", "", w))
@@ -359,6 +441,47 @@ def _blocks(words, fix, per=1, fit=99):
         else:
             chunks.append([a, b, w, 1])
     return [[round(a, 3), round(b, 3), w] for a, b, w, _ in chunks]
+
+
+# words that belong with what comes next: a caption shouldn't end on one
+LEAN = set("""a an the this that these those my your his her its our their some any no every each one of to in on at by for from
+with into onto over under about as and or but so if when while because than then which who whose where what how i you he she it we
+they is are was were be been am i'm it's that's there's i've they've we've you've don't didn't can't won't not very really just have
+has had do does did will would can could should might""".split())
+
+
+def _phrases(words, per, fit):
+    """up to `per` words together, split where the phrase does: the best set of breaks in each unbroken run of speech"""
+    runs, full = [], True
+    for a, b, w in words:
+        ends, comma = bool(re.search(r"[.?!][\"”]?$", w)), bool(re.search(r"[,;:]$", w))
+        w = re.sub(r"[,.?!;:]+$", "", re.sub(r"[\"“”]", "", w))
+        if not w:
+            full = full or ends; continue
+        last = runs[-1][-1] if runs else None
+        pause = 1.0 if w[:1].isdigit() and last and last[2][:1].isupper() else 0.4  # "Vega 2" stays together
+        if full or not (0 <= a - last[0] and a - last[1] < pause): runs.append([])
+        runs[-1].append((a, b, w, comma)); full = ends
+    out = []
+    for r in runs:
+        n = len(r); best = [(0.0, 0)] + [(1e9, 0)] * n  # best[k] = (cost of the first k words, where their last caption starts)
+        for k in range(1, n + 1):
+            for j in range(max(0, k - per), k):
+                if k - j > 1 and len(" ".join(x[2] for x in r[j:k])) > fit: continue
+                cost = best[j][0] + 1 + 0.25 * (per - (k - j)) ** 2 / per  # few captions, evenly filled
+                if any(x[3] for x in r[j:k - 1]): cost += 1.0              # runs over a comma
+                if k < n and not r[k - 1][3]:
+                    if r[k - 1][2].lower().replace("’", "'") in LEAN: cost += 1.2
+                    if r[k - 1][2][:1].isupper() and r[k][2][:1].isupper() and r[k - 1][2] != "I": cost += 0.8  # inside a name
+                if r[k - 1][1] - r[j][0] < 0.3: cost += 0.8                # gone before it's read
+                if cost < best[k][0]: best[k] = (cost, j)
+        cuts, k = [], n
+        while k: cuts.append((best[k][1], k)); k = best[k][1]
+        out += [[round(r[j][0], 3), round(r[k - 1][1], 3), " ".join(x[2] for x in r[j:k])] for j, k in reversed(cuts)]
+    return out
+
+
+SHORT, ROOM, SHIFT = 0.2, 0.25, 0.1  # a caption shown for less than SHORT takes up to SHIFT from a neighbour that keeps ROOM
 
 
 def place(edl, pieces, starts, ends, C):
@@ -384,9 +507,37 @@ def place(edl, pieces, starts, ends, C):
         if e[4]:  # automatic, or runs to the end of its piece: stay up until the next word if it's close, else linger
             e[1] = nxt if k + 1 < len(out) and nxt - e[1] < 0.4 else e[1] + 0.15
         e[1] = min(e[1], nxt); e[0] = max(0.0, e[0])
+    for k, e in enumerate(out):  # nothing flashes by; the user's own timing stays
+        if e[3] or e[1] - e[0] <= 0.01: continue
+        n = out[k + 1] if k + 1 < len(out) else None
+        if n and not n[3] and abs(n[0] - e[1]) < 1e-6:
+            d = min(SHORT - (e[1] - e[0]), SHIFT, n[1] - n[0] - ROOM)
+            if d > 0: e[1] += d; n[0] += d
+        p = out[k - 1] if k else None
+        if p and not p[3] and abs(p[1] - e[0]) < 1e-6:
+            d = min(SHORT - (e[1] - e[0]), SHIFT, p[1] - p[0] - ROOM)
+            if d > 0: e[0] -= d; p[1] -= d
     return [tuple(e[:4]) for e in out if e[1] - e[0] > 0.01]
 
 
+def text(edl_path, C):
+    """what the captions of each piece say, one line per piece"""
+    edl = json.load(open(edl_path))
+    work = os.path.dirname(os.path.abspath(edl_path))
+    pieces = resolve(edl, json.load(open(os.path.join(work, "analysis.json")))["clips"])
+    starts, ends, t = [], [], 0.0
+    for _, a, b in pieces: starts.append(t); t += b - a; ends.append(t)
+    lines = [[] for _ in pieces]
+    for a, b, w, _ in place(edl, pieces, starts, ends, C):
+        lines[max(i for i, s in enumerate(starts) if s <= (a + b) / 2)].append(w)
+    return [f"[{i}] {' '.join(l)}" for i, l in enumerate(lines) if l]
+
+
 if __name__ == "__main__":
-    C_ = ensure(sys.argv[1])
+    if "--again" in sys.argv:  # Cutroom: edit.json --again '[["clip", a, b], ...]' [names it should know]
+        path_, _, parts_, *hint_ = sys.argv[1:]
+        print(json.dumps(again(path_, json.loads(parts_), " ".join(hint_)), ensure_ascii=False)); sys.exit()
+    path_ = [a for a in sys.argv[1:] if not a.startswith("--")][0]
+    C_ = ensure(path_)
     print(f"captions: {sum(len(v) for v in C_['blocks'].values())} blocks")
+    if "--text" in sys.argv: print("\n".join(text(path_, C_)))

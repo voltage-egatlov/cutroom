@@ -41,6 +41,9 @@ struct PieceBlock: View {
             }
             shape.strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.4),
                                style: StrokeStyle(lineWidth: selected ? 2 : 1, dash: piece.isSilent ? [4, 3] : []))
+            // The length, as its own layer: a note on the whole block would hide the one on the red.
+            Color.clear.contentShape(Rectangle()).help(TimelineView.format(piece.duration))
+            awayNotes
         }
         .frame(width: max(1, width - 2))
         .clipShape(shape)
@@ -65,12 +68,23 @@ struct PieceBlock: View {
 
     /// Red-ish shading where the speaker looks away (clip.away spans inside in…out).
     private var awayShading: some View {
+        awaySpans { Rectangle().fill(Color.red.opacity(0.28)) }
+    }
+
+    /// On top of the words and waveform, so the note shows wherever the pointer is over the red.
+    private var awayNotes: some View {
+        awaySpans {
+            Color.clear.contentShape(Rectangle())
+                .help("Looking away from the camera here. Only a hint: the red isn't in the video.")
+        }
+    }
+
+    private func awaySpans<V: View>(@ViewBuilder _ mark: @escaping () -> V) -> some View {
         ForEach(Array((clip?.away ?? []).enumerated()), id: \.offset) { _, span in
             if span.count == 2 {
                 let a = max(span[0], piece.inT), b = min(span[1], piece.outT)
                 if b > a {
-                    Rectangle()
-                        .fill(Color.red.opacity(0.28))
+                    mark()
                         .frame(width: CGFloat(b - a) * zoom)
                         .frame(maxHeight: .infinity)
                         .offset(x: CGFloat(a - piece.inT) * zoom)

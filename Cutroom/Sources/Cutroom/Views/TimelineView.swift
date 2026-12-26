@@ -57,21 +57,29 @@ struct TimelineView: View {
     private var header: some View {
         let total = display.reduce(0) { $0 + $1.duration }
         return HStack(spacing: 8) {
-            Text("Timeline").font(.caption.bold())
-            Text("\(display.count) pieces").font(.caption).foregroundStyle(.secondary)
-            if session.isLocked() {
-                Label("Claude is working on this cut", systemImage: "lock.fill").font(.caption).foregroundStyle(.orange)
+            if session.section != nil {
+                SectionBar(session: session)
+            } else {
+                Text("Timeline").font(.caption.bold())
+                Text("\(display.count) pieces").font(.caption).foregroundStyle(.secondary)
+                if session.isLocked() {
+                    Label("Claude is working on this cut", systemImage: "lock.fill").font(.caption).foregroundStyle(.orange)
+                }
+                if session.listening {
+                    ProgressView().controlSize(.mini)
+                    Text("Listening for captions…").font(.caption).foregroundStyle(.secondary)
+                } else if let e = session.captionError {
+                    Label("Captions couldn't be made", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).help(e)
+                }
+                Button { session.splitAtPlayhead() } label: { Image(systemName: "scissors") }
+                    .keyboardShortcut("b", modifiers: .command)
+                    .help("Split at the playhead (⌘B)")
+                    .disabled(session.pieces.isEmpty)
+                Button { session.markSection() } label: { Image(systemName: "ear") }
+                    .help("Mark a section here and listen to its captions again (R). ⇧-drag over the captions marks your own.")
+                    .accessibilityLabel("Listen to a section again")
+                    .disabled(session.captions.isEmpty || session.isLocked())
             }
-            if session.listening {
-                ProgressView().controlSize(.mini)
-                Text("Listening for captions…").font(.caption).foregroundStyle(.secondary)
-            } else if let e = session.captionError {
-                Label("Captions couldn't be made", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange).help(e)
-            }
-            Button { session.splitAtPlayhead() } label: { Image(systemName: "scissors") }
-                .keyboardShortcut("b", modifiers: .command)
-                .help("Split at the playhead (⌘B)")
-                .disabled(session.pieces.isEmpty)
             Spacer()
             Button { setZoom(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
                 .keyboardShortcut("-", modifiers: .command)
@@ -85,6 +93,7 @@ struct TimelineView: View {
                 .foregroundStyle(total > 45 ? Color.orange : Color.primary)
                 .help(total > 45 ? "Longer than 45 s" : "Total length")
         }
+        .frame(height: 22)         // the same with a section marked, so the lanes don't move
         .buttonStyle(.borderless)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
@@ -186,7 +195,6 @@ struct TimelineView: View {
                 session.selectedPiece = p.id
                 focused = true
             }
-            .help(Self.format(p.duration))
     }
 
     private func edgeHandle(_ id: SpeechPiece.ID, _ kind: DragOp.Kind) -> some View {

@@ -33,6 +33,15 @@ final class EpisodeSession {
     /// The user's changes, from edit.json.
     private(set) var captionEdits: [CaptionEdit] = []
     @ObservationIgnored var heard: HeardCaptions?
+    /// Sections the user had heard again, from edit.json.
+    private(set) var heardAgain: [HeardAgain] = []
+    /// The marked section, in timeline seconds (see CaptionSection.swift).
+    var section: ClosedRange<Double>? { didSet { if section != oldValue { readings = nil; sectionError = nil } } }
+    /// Other readings of the marked section, once it has been listened to.
+    var readings: SectionReadings?
+    var sectionError: String?
+    @ObservationIgnored var sectionJob: Process?
+    var hearingAgain = false
     private(set) var captionFix: [String: String] = [:]
     private(set) var accent: String?
     private(set) var style = VideoStyle()
@@ -64,7 +73,7 @@ final class EpisodeSession {
     private struct Snapshot {
         let pieces: [SpeechPiece], shelf: [ShelfItem]
         let overlays: [JSONValue]     // from/to are positions in `pieces`
-        let captions: [CaptionEdit]
+        let captions: [CaptionEdit], heardAgain: [HeardAgain]
     }
     @ObservationIgnored private var undoStack: [Snapshot] = []
     @ObservationIgnored private var redoStack: [Snapshot] = []
@@ -123,12 +132,12 @@ final class EpisodeSession {
         heard = HeardCaptions.load(ws.captionsURL(name))
         style = VideoStyle.load(ws)
         failedListen = nil
-        guard hasEdit else { pieces = []; overlays = []; captionEdits = []; captions = []; return }
+        guard hasEdit else { pieces = []; overlays = []; captionEdits = []; heardAgain = []; captions = []; return }
         do {
             let l = try EditDocument.load(editURL, analysis: analysis)
             pieces = l.pieces
             overlays = l.overlays
-            captionEdits = l.captions; captionFix = l.fix; accent = l.accent
+            captionEdits = l.captions; heardAgain = l.heardAgain; captionFix = l.fix; accent = l.accent
             placeCaptions()
         } catch { loadError = "edit.json: \(error)" }
         reloadCount += 1
@@ -138,7 +147,7 @@ final class EpisodeSession {
         // Claude or the terminal changed edit.json: take the file as the truth.
         undoStack.removeAll(); redoStack.removeAll(); updateUndoFlags()
         deselectOverlay()
-        captionDraft = nil; editingCaption = nil; selectedCaption = nil
+        captionDraft = nil; editingCaption = nil; selectedCaption = nil; section = nil
         reload()
     }
 
@@ -151,7 +160,7 @@ final class EpisodeSession {
         var p = pieces, s = shelf
         change(&p, &s)
         guard p != pieces || s != shelf else { return }
-        captionDraft = nil; editingCaption = nil
+        captionDraft = nil; editingCaption = nil; section = nil
         undoStack.append(before); redoStack.removeAll()
         pieces = p; shelf = s
         deselectOverlay()                    // its index may change
@@ -171,15 +180,18 @@ final class EpisodeSession {
     }
 
     /// Same, for the user's caption changes.
-    func editCaptions(_ change: (inout [CaptionEdit]) -> Void) {
+    func editCaptions(_ change: (inout [CaptionEdit]) -> Void) { editCaptions { c, _ in change(&c) } }
+
+    /// Same, for changes that also touch the sections heard again.
+    func editCaptions(_ change: (inout [CaptionEdit], inout [HeardAgain]) -> Void) {
         if refuseIfLocked() { return }
         let before = snapshot()
-        var c = captionEdits
-        change(&c)
-        guard c != captionEdits else { return }
+        var c = captionEdits, h = heardAgain
+        change(&c, &h)
+        guard c != captionEdits || h != heardAgain else { return }
         undoStack.append(before); redoStack.removeAll()
         updateUndoFlags()
-        captionEdits = c
+        captionEdits = c; heardAgain = h
         save(overlays: before.overlays)
     }
 
@@ -187,15 +199,16 @@ final class EpisodeSession {
 
     private func snapshot() -> Snapshot {
         Snapshot(pieces: pieces, shelf: shelf, overlays: EditDocument.overlays(editURL, for: pieces),
-                 captions: captionEdits)
+                 captions: captionEdits, heardAgain: heardAgain)
     }
 
     private func restore(_ s: Snapshot) {
         deselectOverlay()
-        captionDraft = nil; editingCaption = nil; selectedCaption = nil
-        pieces = s.pieces; shelf = s.shelf; captionEdits = s.captions
+        captionDraft = nil; editingCaption = nil; selectedCaption = nil; section = nil
+        pieces = s.pieces; shelf = s.shelf; captionEdits = s.captions; heardAgain = s.heardAgain
         updateUndoFlags()
         save(overlays: s.overlays)
+        listenIfNeeded()          // the words of a section heard again may have to go back
     }
 
     func undo() {
@@ -218,7 +231,7 @@ final class EpisodeSession {
         if let id = previewing, id != previewClip?.id, !shelf.contains(where: { $0.id == id }) { previewing = nil }
         guard hasEdit || !pieces.isEmpty else { return }
         do {
-            try EditDocument.save(editURL, pieces: pieces, overlays: newOverlays, captions: captionEdits)
+            try EditDocument.save(editURL, pieces: pieces, overlays: newOverlays, captions: captionEdits, heardAgain: heardAgain)
             watcher?.resync(editURL)
             hasEdit = true
             try ShelfItem.save(shelf, to: ws.shelfURL(name))

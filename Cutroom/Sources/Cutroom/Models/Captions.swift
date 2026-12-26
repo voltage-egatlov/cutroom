@@ -23,6 +23,8 @@ struct HeardCaptions: Decodable, Equatable {
     let fix: [String: String]
     /// The style's words per caption the blocks were made with; older files are one at a time.
     let per: Int?
+    /// The sections heard again that the blocks were made with.
+    let again: [HeardAgain]?
 
     static func load(_ url: URL) -> HeardCaptions? {
         (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
@@ -37,6 +39,40 @@ struct HeardCaptions: Decodable, Equatable {
         }
         return gaps.isEmpty
     }
+}
+
+/// One entry of edit.json's `heard_again`: a section of a clip whose words were replaced by another reading of the
+/// sound. captions.py puts them in place of the heard ones, so spelling fixes and the style still apply.
+struct HeardAgain: Codable, Equatable {
+    struct Word: Codable, Equatable {
+        let a, b: Double
+        let text: String
+        init(from d: Decoder) throws {
+            var c = try d.unkeyedContainer()
+            a = try c.decode(Double.self); b = try c.decode(Double.self); text = try c.decode(String.self)
+        }
+        func encode(to e: Encoder) throws {
+            var c = e.unkeyedContainer()
+            try c.encode(a); try c.encode(b); try c.encode(text)
+        }
+    }
+    let src: String
+    let a, b: Double
+    let words: [Word]
+    enum CodingKeys: String, CodingKey { case src, a = "in", b = "out", words }
+
+    static func list(_ any: Any?) -> [HeardAgain] {
+        guard let any, JSONSerialization.isValidJSONObject(any), let d = try? JSONSerialization.data(withJSONObject: any) else { return [] }
+        return (try? JSONDecoder().decode([HeardAgain].self, from: d)) ?? []
+    }
+
+    var any: Any { ["src": src, "in": a, "out": b, "words": words.map { [$0.a, $0.b, $0.text] as [Any] }] as [String: Any] }
+}
+
+/// What `captions.py --again` answers: other ways the marked section can be heard.
+struct SectionReadings: Decodable, Equatable {
+    struct Reading: Decodable, Equatable { let text: String; let parts: [HeardAgain] }
+    let readings: [Reading]
 }
 
 /// One entry of edit.json's `captions`: a caption the user changed, moved, hid or added. Times are source-clip
@@ -128,6 +164,18 @@ struct PlacedCaption: Identifiable, Equatable {
             }
             out[k].end = min(out[k].end, next)
             out[k].start = max(0, out[k].start)
+        }
+        // Nothing flashes by: a short one takes a moment from a neighbour that has it to spare. The user's own timing stays.
+        let short = 0.2, room = 0.25, shift = 0.1
+        for k in out.indices where out[k].edit == nil && out[k].end - out[k].start > 0.01 {
+            if k + 1 < out.count, out[k + 1].edit == nil, abs(out[k + 1].start - out[k].end) < 1e-6 {
+                let d = min(short - (out[k].end - out[k].start), shift, out[k + 1].end - out[k + 1].start - room)
+                if d > 0 { out[k].end += d; out[k + 1].start += d }
+            }
+            if k > 0, out[k - 1].edit == nil, abs(out[k - 1].end - out[k].start) < 1e-6 {
+                let d = min(short - (out[k].end - out[k].start), shift, out[k - 1].end - out[k - 1].start - room)
+                if d > 0 { out[k].start -= d; out[k - 1].end -= d }
+            }
         }
         return out.filter { $0.end - $0.start > 0.01 }
     }

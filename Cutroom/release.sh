@@ -45,18 +45,22 @@ PLIST
 if grep -rlF "$HOME" "$APP"; then echo "These name a folder on this Mac."; exit 1; fi
 
 # every program inside is signed first, the app last
+sign() {     # Apple's timestamp server misses a request now and then
+  local n; for n in 1 2 3 4 5; do codesign "${opts[@]}" "$1" 2>"${TMPDIR:-/tmp}/cutroom-sign.log" && return; sleep $((n * 3)); done
+  cat "${TMPDIR:-/tmp}/cutroom-sign.log"; echo "couldn't sign $1"; return 1
+}
 opts=(--force --sign "${SIGN:--}"); [ -z "${SIGN:-}" ] || opts+=(--options runtime --timestamp)
 find "$R" -type f \( -perm -u+x -o -name '*.so' -o -name '*.dylib' \) -print0 | while IFS= read -r -d '' f; do
-  if file -b "$f" | grep -q Mach-O; then codesign "${opts[@]}" "$f" 2>/dev/null || { echo "couldn't sign $f"; exit 1; }; fi
+  if file -b "$f" | grep -q Mach-O; then sign "$f"; fi
 done
-codesign "${opts[@]}" "$APP"
+sign "$APP"
 codesign --verify --strict --deep "$APP"
 
 mkdir -p dist
 ln -s /Applications "$D/Applications"
 DMG=dist/Cutroom-$V.dmg
 hdiutil create -quiet -ov -volname Cutroom -srcfolder "$D" -format ULMO "$DMG"
-if [ -n "${SIGN:-}" ]; then codesign --sign "$SIGN" --timestamp "$DMG"; fi
+if [ -n "${SIGN:-}" ]; then opts=(--force --sign "$SIGN" --timestamp); sign "$DMG"; fi
 if [ -n "${NOTARY:-}" ]; then
   xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY" --wait
   xcrun stapler staple "$DMG"

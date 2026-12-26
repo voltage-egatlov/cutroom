@@ -1,18 +1,55 @@
 # Cutroom
 
-A Mac app for short vertical videos. You film yourself talking, Claude makes the first cut, you move things around, Claude adds pictures, b-roll, captions and music in your own style, and posts it when you say so.
+**You film yourself talking. Claude makes the first cut. You decide the rest.**
 
-Your footage stays on your Mac. What you say is turned into text on your Mac too; Claude sees that text and still frames.
+Cutroom is a Mac app for making short vertical videos for TikTok and Instagram. It takes one or two long, messy takes and turns them into a finished video in your own style: cut, captioned, with b-roll, pictures and quiet music. You can change everything by hand, and nothing is posted until you've approved the caption and the time.
 
-## You need
+**[Download for Mac](https://github.com/voltage-egatlov/cutroom/releases/latest)** · macOS 15 or later · Apple silicon
 
-- A Mac with macOS 15 or later, and about 5 GB free
-- A paid Claude plan (Cutroom runs Claude Code with your account)
-- To post from the app: a free [Buffer](https://buffer.com) account and a free [Vercel](https://vercel.com) account. Without them, finished videos wait in `04_review`
+![Designing a caption style in Cutroom's setup](Cutroom/docs/style.png)
+
+## How a video gets made
+
+1. **Import.** Drop in your clips. Cutroom writes down what you said, and Claude makes a first cut: the best take of each line, in an order that tells a story.
+2. **Cut.** Trim, split and reorder on a timeline. Fix a caption's words or timing. Ask for a picture or b-roll at any moment. Whatever you take out goes on a shelf, so you can put it back.
+3. **Polish.** Claude fills in what you asked for, adds what's missing and renders the video. It keeps your cut.
+4. **Review.** Watch the result next to a list of what was done and anything that looks off, like a clipped word or a repeated phrase.
+5. **Schedule, if you want.** Claude suggests captions from lines you actually said, and a time. You approve both, and it goes out through Buffer.
+
+## Your style, not a template
+
+The first time you open it, Cutroom asks what you make and how it should feel. Claude suggests three looks. You change the closest one, by hand or by saying "calmer" or "bigger words", then try it on a real clip.
+
+Your style is saved as two files you can read and edit: one for how it looks, one with your rules in plain words, like "few, smooth cuts" or "never cover my hands". Claude follows them on every video.
+
+## What you need
+
+- A Mac with Apple silicon, macOS 15 or later, and about 5 GB free
+- A paid Claude plan. Cutroom runs Claude Code on your Mac, signed in with your own account, and uses your plan's limits
+- Videos in English, for now
+- To post from the app: a free [Buffer](https://buffer.com) account and a free [Vercel](https://vercel.com) account. Without them, finished videos wait in a folder
 
 ## Install
 
-In Terminal, in the folder where you want your videos to live:
+1. [Download the latest version](https://github.com/voltage-egatlov/cutroom/releases/latest), open it and drag Cutroom to Applications.
+2. Open Cutroom and choose where your videos should live.
+3. Follow the setup. It downloads the speech model (488 MB) and connects Claude.
+
+## Where your footage goes
+
+Editing and turning speech into text happen on your Mac, and your original clips are never changed. Claude gets the text of what you said and still frames from your clips, not the videos themselves. If you schedule a post, the finished video is uploaded to your own Vercel storage so Buffer can fetch it.
+
+## Good to know
+
+This is an early version, made by one person for their own videos first. If something breaks, please [open an issue](https://github.com/voltage-egatlov/cutroom/issues).
+
+Cutroom is not made by or affiliated with Anthropic, Buffer or Vercel.
+
+---
+
+## For developers
+
+**Run it from the code.** This needs Apple's command line tools and Homebrew; the script offers to install both. The folder you clone becomes your project folder, and git ignores your videos.
 
 ```
 git clone https://github.com/voltage-egatlov/cutroom.git
@@ -20,43 +57,18 @@ cd cutroom
 ./install.sh
 ```
 
-It builds the app and opens it. The setup in the app installs the rest, connects Claude, and helps you design your style: Claude suggests three looks from what you tell it, you change the closest one, then try it on a clip of your own.
+To update, run `git pull` and `./install.sh` again.
 
-This folder is your project: clips, edits and finished videos all live in it. Git ignores them, so they're never uploaded with the code.
-
-## Your style
-
-Two files in `style/`, both made by the setup:
-
-- `style.json`: what gets drawn (font, size, colour, picture frames, music volume)
-- `rules.md`: what a video of yours should be, in plain words. Claude reads it before every cut
-
-Change them with File › Set Up Cutroom, or by hand.
-
-## Update
-
-```
-git pull
-./install.sh
-```
-
-## Making the downloadable app
-
-`Cutroom/release.sh` builds `Cutroom/dist/Cutroom-<version>.dmg`: the app with its own ffmpeg, whisper.cpp and Python inside, so it needs no Terminal, Homebrew or developer tools. Apple silicon, macOS 15 or later. The first run compiles the tools from source (about 10 minutes, into `Cutroom/.tools`). To run on other Macs it has to be signed with a Developer ID and checked by Apple: see the top of the script.
-
-## Folders
+**Make the download.** `Cutroom/release.sh` builds `Cutroom/dist/Cutroom-<version>.dmg` with its own ffmpeg, whisper.cpp and Python inside. The first run compiles them from source, about 10 minutes. The top of the script explains signing.
 
 | Folder | What's in it |
 |---|---|
-| `00_ideas` | a list of what to film and how far each one is |
-| `01_raw` | your clips, never changed |
-| `02_work` | the edit of each video |
-| `04_review` | rendered drafts |
-| `05_exports` | what was posted |
-| `06_assets` | music, fonts, the speech model |
-| `07_scripts` | the scripts that listen, cut and render |
-| `08_published` | a log of your posts |
+| `Cutroom` | the app (SwiftUI) |
+| `07_scripts` | the scripts that listen, cut and render (Python and ffmpeg) |
+| `.claude/skills/make-video` | what Claude is told about making a video |
+| `templates` | the starting style and empty lists for a new project |
+| `00_ideas` to `08_published` | a project's own files: ideas, clips, edits, drafts, exports, music, post log |
 
 ## Licence
 
-MIT, see `LICENSE`. The tools it installs (ffmpeg, whisper.cpp, Claude Code) have their own.
+MIT, see [`LICENSE`](LICENSE). The download also contains ffmpeg (GPL), whisper.cpp and Python. Their licences and the exact sources are inside the app, in `Contents/Resources/tools/licenses`.
